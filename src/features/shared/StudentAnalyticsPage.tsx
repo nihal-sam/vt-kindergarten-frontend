@@ -357,6 +357,9 @@ export function StudentAnalyticsPage() {
               onChange={(e) => {
                 setClassId(e.target.value);
                 setSectionId('all');
+                setStudentId('all');
+                setStudentSearch('');
+                setStudentDropdownOpen(false);
               }}
               className={`${selectCls} w-full`}
             >
@@ -373,7 +376,12 @@ export function StudentAnalyticsPage() {
             <label className="block text-[11px] font-medium text-[var(--app-text-muted)] mb-1">Section</label>
             <select
               value={sectionId}
-              onChange={(e) => setSectionId(e.target.value)}
+              onChange={(e) => {
+                setSectionId(e.target.value);
+                setStudentId('all');
+                setStudentSearch('');
+                setStudentDropdownOpen(false);
+              }}
               className={`${selectCls} w-full`}
             >
               <option value="all">All Sections</option>
