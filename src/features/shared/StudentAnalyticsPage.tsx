@@ -7,7 +7,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Download,
+  FileSpreadsheet,
   PieChart as PieChartIcon,
+  Printer,
   Search,
   Sparkles,
   UserCheck,
@@ -83,12 +86,12 @@ const MONTH_NAMES = [
 
 export function StudentAnalyticsPage() {
   const today = todayISO();
-  const [startDate, setStartDate] = useState<string>('2026-07-01');
-  const [endDate, setEndDate] = useState<string>(today);
+  const [startDate, setStartDate] = useState<string>('2026-06-01');
+  const [endDate, setEndDate] = useState<string>('2026-11-30');
   const [draftStart, setDraftStart] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [calYear, setCalYear] = useState<number>(Number(today.slice(0, 4)));
-  const [calMonth, setCalMonth] = useState<number>(Number(today.slice(5, 7)) - 1);
+  const [calYear, setCalYear] = useState<number>(2026);
+  const [calMonth, setCalMonth] = useState<number>(10); // November 2026
 
   const [classId, setClassId] = useState<string>('all');
   const [sectionId, setSectionId] = useState<string>('all');
@@ -132,6 +135,66 @@ export function StudentAnalyticsPage() {
       return st.name.toLowerCase().includes(q) || st.rollNo.toLowerCase().includes(q);
     });
   }, [data, filteredSections, sectionId, studentSearch]);
+
+  const hasRealSections = useMemo(
+    () => filteredSections.some((s) => s.name !== 'General'),
+    [filteredSections]
+  );
+
+  const festivalsInRange = useMemo(() => {
+    if (!data) return [];
+    const grouped = new Map<string, string[]>();
+    for (const [iso, name] of Object.entries(data.holidays || {})) {
+      if (iso >= startDate && iso <= endDate) {
+        const list = grouped.get(name) || [];
+        list.push(iso);
+        grouped.set(name, list);
+      }
+    }
+    return Array.from(grouped.entries()).map(([name, dates]) => ({
+      name,
+      dates: dates.sort(),
+    }));
+  }, [data, startDate, endDate]);
+
+  const handleDownloadExcel = () => {
+    if (!data) return;
+    const rows: string[][] = [
+      ['VT Kindergarten — Attendance Analytics Report'],
+      ['Scope', activeTitle],
+      ['Date Range', `${startDate} to ${endDate}`],
+      ['School Days', String(data.summary.schoolDays)],
+      ['Present Marks', String(data.summary.presentCount)],
+      ['Absent Marks', String(data.summary.absentCount)],
+      ['Present %', `${data.summary.attendancePct}%`],
+      ['Holidays & Sat/Sun Offs', String(data.summary.holidaysCount + data.summary.weekendDaysCount)],
+      [],
+      ['Roll No', 'Student Name', 'Class', 'Present Days', 'Absent Days', 'Attendance %'],
+    ];
+
+    const absentByStudent = new Map(data.absentList.map((a) => [a.studentId, a.count]));
+    const presentByStudent = new Map(data.presentList.map((p) => [p.studentId, p.count]));
+    const targetStudents = data.selectedStudent ? [data.selectedStudent] : filteredStudents;
+
+    for (const st of targetStudents) {
+      const p = presentByStudent.get(st.id) || 0;
+      const a = absentByStudent.get(st.id) || 0;
+      const total = p + a;
+      const pct = total > 0 ? Math.round((p / total) * 100) : 0;
+      rows.push([st.rollNo, st.name, st.className, String(p), String(a), `${pct}%`]);
+    }
+
+    const csv = rows
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `vt-attendance-${startDate}-to-${endDate}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const pieData = useMemo(() => {
     if (!data) return [];
@@ -209,13 +272,32 @@ export function StudentAnalyticsPage() {
             <span>Student Analytics</span>
           </h2>
           <p className="text-sm text-[var(--app-text-muted)] mt-0.5">
-            Select any date range on the calendar and inspect Present vs. Absent percentages
+            {formatDisplayDate(startDate)} → {formatDisplayDate(endDate)} · {activeTitle}
           </p>
+        </div>
+
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            className="h-9 px-3.5 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg-surface)] hover:border-emerald-500 text-xs font-semibold text-[var(--app-text-primary)] inline-flex items-center gap-1.5 shadow-xs transition-colors"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-500" />
+            <span>Download Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="h-9 px-3.5 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-xs font-semibold text-white inline-flex items-center gap-1.5 shadow-xs transition-opacity"
+          >
+            <Printer className="h-4 w-4" />
+            <span>Download PDF</span>
+          </button>
         </div>
       </div>
 
       {/* Date Range Calendar Picker + Class & Section Filters */}
-      <div className="bg-[var(--app-bg-surface)] border border-[var(--app-border)] rounded-xl p-4 shadow-sm space-y-4">
+      <div className="no-print bg-[var(--app-bg-surface)] border border-[var(--app-border)] rounded-xl p-4 shadow-sm space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           {/* Premium Calendar Date Range Dropdown */}
           <div className="relative md:col-span-5">
@@ -367,24 +449,28 @@ export function StudentAnalyticsPage() {
           <div className="md:col-span-4">
             <label className="block text-[11px] font-medium text-[var(--app-text-muted)] mb-1">Section</label>
             <select
-              value={sectionId}
+              disabled={!hasRealSections}
+              value={hasRealSections ? sectionId : 'all'}
               onChange={(e) => {
                 setSectionId(e.target.value);
                 setStudentId('all');
                 setStudentSearch('');
                 setStudentDropdownOpen(false);
               }}
-              className={`${selectCls} w-full`}
+              className={`${selectCls} w-full disabled:opacity-50 disabled:cursor-not-allowed`}
             >
-              <option value="all">All Sections</option>
-              {filteredSections.map((s) => {
-                const cls = data.classes.find((c) => c.id === s.class_id);
-                return (
-                  <option key={s.id} value={s.id}>
-                    {cls ? `${cls.name} · Section ${s.name}` : `Section ${s.name}`}
-                  </option>
-                );
-              })}
+              <option value="all">
+                {hasRealSections ? 'All Sections' : 'No Sections (Disabled)'}
+              </option>
+              {hasRealSections &&
+                filteredSections.map((s) => {
+                  const cls = data.classes.find((c) => c.id === s.class_id);
+                  return (
+                    <option key={s.id} value={s.id}>
+                      {cls ? `${cls.name} · Section ${s.name}` : `Section ${s.name}`}
+                    </option>
+                  );
+                })}
             </select>
           </div>
         </div>
@@ -604,6 +690,42 @@ export function StudentAnalyticsPage() {
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Festivals, Holidays & Weekly Offs in Selected Range */}
+      <div className="bg-[var(--app-bg-surface)] border border-[var(--app-border)] rounded-2xl p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-bold text-[var(--app-text-primary)] flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-purple-500" />
+            <span>Festivals, Holidays & Weekly Offs ({formatDisplayDate(startDate)} → {formatDisplayDate(endDate)})</span>
+          </h3>
+          <span className="text-xs text-[var(--app-text-muted)]">
+            {data.summary.weekendDaysCount} Sat/Sun Offs · {data.summary.holidaysCount} Holiday/Event Day(s)
+          </span>
+        </div>
+        {festivalsInRange.length === 0 ? (
+          <p className="text-xs text-[var(--app-text-muted)]">
+            No school festivals or holidays in this date range (only Saturday/Sunday weekly offs).
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {festivalsInRange.map((fest) => {
+              const label =
+                fest.dates.length === 1
+                  ? formatDisplayDate(fest.dates[0])
+                  : `${formatDisplayDate(fest.dates[0])} – ${formatDisplayDate(fest.dates[fest.dates.length - 1])}`;
+              return (
+                <div
+                  key={fest.name}
+                  className="px-3 py-1.5 rounded-lg bg-purple-500/10 border border-purple-500/25 text-xs"
+                >
+                  <span className="font-semibold text-purple-700 dark:text-purple-300">{fest.name}</span>
+                  <span className="text-[var(--app-text-muted)] ml-1.5">({label})</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Present / Absent Student List Modal */}
