@@ -515,6 +515,10 @@ async function startServer() {
     const absentMap = new Map<number, { count: number; dates: string[] }>();
 
     for (const rec of db.attendance_records) {
+      const recDow = new Date(`${rec.date}T00:00:00`).getDay();
+      const isOffDay = recDow === 0 || recDow === 6 || Boolean(SCHOOL_HOLIDAYS_2026[rec.date]);
+      if (isOffDay) continue;
+
       if (scopedStudentIds.has(rec.student_id)) {
         markedDatesSet.add(rec.date);
       }

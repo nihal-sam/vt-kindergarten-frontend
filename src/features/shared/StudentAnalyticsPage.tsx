@@ -224,9 +224,9 @@ export function StudentAnalyticsPage() {
 
       {/* Date Range Calendar Picker + Class & Section Filters */}
       <div className="bg-[var(--app-bg-surface)] border border-[var(--app-border)] rounded-xl p-4 shadow-sm space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           {/* Premium Calendar Date Range Dropdown */}
-          <div className="relative">
+          <div className="relative md:col-span-5">
             <label className="block text-[11px] font-medium text-[var(--app-text-muted)] mb-1">
               Date Range Selection
             </label>
@@ -350,7 +350,7 @@ export function StudentAnalyticsPage() {
             )}
           </div>
 
-          <div>
+          <div className="md:col-span-3">
             <label className="block text-[11px] font-medium text-[var(--app-text-muted)] mb-1">Class</label>
             <select
               value={classId}
@@ -372,7 +372,7 @@ export function StudentAnalyticsPage() {
             </select>
           </div>
 
-          <div>
+          <div className="md:col-span-4">
             <label className="block text-[11px] font-medium text-[var(--app-text-muted)] mb-1">Section</label>
             <select
               value={sectionId}

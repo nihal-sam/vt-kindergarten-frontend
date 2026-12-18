@@ -244,15 +244,15 @@ export function PrincipalDashboardPage() {
                         </div>
                       ) : (
                         <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
+                          <PieChart margin={{ top: 8, right: 36, bottom: 8, left: 36 }}>
                             <Pie
                               data={classPie}
                               dataKey="value"
                               nameKey="name"
                               cx="50%"
                               cy="50%"
-                              innerRadius={38}
-                              outerRadius={60}
+                              innerRadius={30}
+                              outerRadius={48}
                               paddingAngle={2}
                               label={({ name, percent }) =>
                                 `${name} ${Math.round((percent || 0) * 100)}%`
@@ -276,20 +276,6 @@ export function PrincipalDashboardPage() {
                           </PieChart>
                         </ResponsiveContainer>
                       )}
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-[var(--app-text-muted)] mt-2 pt-2 border-t border-[var(--app-divider)]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: activeColor }}
-                        />
-                        Present
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-rose-500" />
-                        Absent / Excused
-                      </span>
                     </div>
                   </div>
                 );
