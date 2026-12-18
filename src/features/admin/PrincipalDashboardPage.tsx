@@ -2,13 +2,12 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
-  XAxis,
-  YAxis,
 } from 'recharts';
 import {
   CheckCircle2,
@@ -208,8 +207,12 @@ export function PrincipalDashboardPage() {
               {classTrends.map((cls) => {
                 const points = trendRange === '7d' ? cls.trend7Days : cls.trend30Days;
                 const latestPoint = points[points.length - 1];
-                const presentGradId = `presentGrad-${cls.classId}`;
-                const absentGradId = `absentGrad-${cls.classId}`;
+                const totalPresent = points.reduce((sum, p) => sum + (p.present || 0), 0);
+                const totalAbsent = points.reduce((sum, p) => sum + (p.absent || 0), 0);
+                const classPie = [
+                  { name: 'Present', value: totalPresent, color: '#10b981' },
+                  { name: 'Absent', value: totalAbsent, color: '#ef4444' },
+                ].filter((d) => d.value > 0);
 
                 return (
                   <div
@@ -235,41 +238,32 @@ export function PrincipalDashboardPage() {
                     </div>
 
                     <div className="h-44 w-full">
-                      {points.length === 0 ? (
+                      {classPie.length === 0 ? (
                         <div className="h-full flex items-center justify-center text-xs text-[var(--app-text-muted)]">
                           No attendance recorded in this range.
                         </div>
                       ) : (
                         <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart data={points} margin={{ top: 6, right: 6, left: -24, bottom: 0 }}>
-                            <defs>
-                              <linearGradient id={presentGradId} x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor={activeColor} stopOpacity={0.35} />
-                                <stop offset="95%" stopColor={activeColor} stopOpacity={0.02} />
-                              </linearGradient>
-                              <linearGradient id={absentGradId} x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#F43F5E" stopOpacity={0.32} />
-                                <stop offset="95%" stopColor="#F43F5E" stopOpacity={0.02} />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid
-                              strokeDasharray="3 3"
-                              stroke={isDark ? '#25466d' : '#e2e8f0'}
-                              vertical={false}
-                            />
-                            <XAxis
-                              dataKey="label"
-                              tick={{ fill: isDark ? '#93acc9' : '#5a7393', fontSize: 10 }}
-                              axisLine={{ stroke: isDark ? '#25466d' : '#d5e1ef' }}
-                              tickLine={false}
-                            />
-                            <YAxis
-                              allowDecimals={false}
-                              tick={{ fill: isDark ? '#93acc9' : '#5a7393', fontSize: 10 }}
-                              axisLine={false}
-                              tickLine={false}
-                            />
+                          <PieChart>
+                            <Pie
+                              data={classPie}
+                              dataKey="value"
+                              nameKey="name"
+                              cx="50%"
+                              cy="50%"
+                              innerRadius={38}
+                              outerRadius={60}
+                              paddingAngle={2}
+                              label={({ name, percent }) =>
+                                `${name} ${Math.round((percent || 0) * 100)}%`
+                              }
+                            >
+                              {classPie.map((entry) => (
+                                <Cell key={entry.name} fill={entry.color} />
+                              ))}
+                            </Pie>
                             <Tooltip
+                              formatter={(value, name) => [`${value ?? 0} mark(s)`, String(name ?? '')]}
                               contentStyle={{
                                 backgroundColor: isDark ? '#122945' : '#ffffff',
                                 borderColor: isDark ? '#25466d' : '#d5e1ef',
@@ -278,27 +272,8 @@ export function PrincipalDashboardPage() {
                                 color: isDark ? '#f1f6fc' : '#0f2544',
                               }}
                             />
-                            <Area
-                              type="monotone"
-                              dataKey="present"
-                              name="Present"
-                              stroke={activeColor}
-                              strokeWidth={2}
-                              fill={`url(#${presentGradId})`}
-                              dot={{ r: 2.5, fill: activeColor }}
-                              activeDot={{ r: 4 }}
-                            />
-                            <Area
-                              type="monotone"
-                              dataKey="absent"
-                              name="Absent / Excused"
-                              stroke="#F43F5E"
-                              strokeWidth={2}
-                              fill={`url(#${absentGradId})`}
-                              dot={{ r: 2.5, fill: '#F43F5E' }}
-                              activeDot={{ r: 4 }}
-                            />
-                          </AreaChart>
+                            <Legend verticalAlign="bottom" height={24} />
+                          </PieChart>
                         </ResponsiveContainer>
                       )}
                     </div>

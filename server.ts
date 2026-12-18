@@ -508,20 +508,47 @@ async function startServer() {
 
     const scopedStudentIds = new Set(scopedStudents.map((s) => s.id));
     const recordByDate = new Map<string, { status: string; remark: string }>();
-    const countsByDate = new Map<string, { present: number; absent: number; late: number; excused: number }>();
+    const countsByDate = new Map<string, { present: number; absent: number }>();
+    const markedDatesSet = new Set<string>();
+
+    const presentMap = new Map<number, { count: number; dates: string[] }>();
+    const absentMap = new Map<number, { count: number; dates: string[] }>();
 
     for (const rec of db.attendance_records) {
+      if (scopedStudentIds.has(rec.student_id)) {
+        markedDatesSet.add(rec.date);
+      }
       if (rec.date < startDate || rec.date > endDate) continue;
+
+      const isPresentStatus = rec.status === 'present' || rec.status === 'late';
+      const isAbsentStatus = rec.status === 'absent' || rec.status === 'excused';
+
+      const targetMatch = selectedStudent
+        ? rec.student_id === selectedStudent.id
+        : isAllStudents && scopedStudentIds.has(rec.student_id);
+
+      if (targetMatch) {
+        if (isPresentStatus) {
+          const entry = presentMap.get(rec.student_id) || { count: 0, dates: [] };
+          entry.count += 1;
+          entry.dates.push(rec.date);
+          presentMap.set(rec.student_id, entry);
+        } else if (isAbsentStatus) {
+          const entry = absentMap.get(rec.student_id) || { count: 0, dates: [] };
+          entry.count += 1;
+          entry.dates.push(rec.date);
+          absentMap.set(rec.student_id, entry);
+        }
+      }
+
       if (selectedStudent) {
         if (rec.student_id === selectedStudent.id) {
-          recordByDate.set(rec.date, { status: rec.status, remark: rec.remark || '' });
+          recordByDate.set(rec.date, { status: isPresentStatus ? 'present' : 'absent', remark: rec.remark || '' });
         }
       } else if (isAllStudents && scopedStudentIds.has(rec.student_id)) {
-        const cur = countsByDate.get(rec.date) || { present: 0, absent: 0, late: 0, excused: 0 };
-        if (rec.status === 'present') cur.present += 1;
-        else if (rec.status === 'absent') cur.absent += 1;
-        else if (rec.status === 'late') cur.late += 1;
-        else if (rec.status === 'excused') cur.excused += 1;
+        const cur = countsByDate.get(rec.date) || { present: 0, absent: 0 };
+        if (isPresentStatus) cur.present += 1;
+        else if (isAbsentStatus) cur.absent += 1;
         countsByDate.set(rec.date, cur);
       }
     }
@@ -532,8 +559,6 @@ async function startServer() {
     let weekendDaysCount = 0;
     let presentCount = 0;
     let absentCount = 0;
-    let lateCount = 0;
-    let excusedCount = 0;
     let unmarkedCount = 0;
 
     const daily: {
@@ -568,8 +593,6 @@ async function startServer() {
             const status = rec?.status || 'unmarked';
             if (status === 'present') presentCount += 1;
             else if (status === 'absent') absentCount += 1;
-            else if (status === 'late') lateCount += 1;
-            else if (status === 'excused') excusedCount += 1;
             else unmarkedCount += 1;
             daily.push({ date: iso, dayType: 'school', status, remark: rec?.remark || '' });
           } else {
@@ -577,9 +600,7 @@ async function startServer() {
             if (c) {
               presentCount += c.present;
               absentCount += c.absent;
-              lateCount += c.late;
-              excusedCount += c.excused;
-              const markedToday = c.present + c.absent + c.late + c.excused;
+              const markedToday = c.present + c.absent;
               if (markedToday < scopedStudents.length) {
                 unmarkedCount += scopedStudents.length - markedToday;
               }
@@ -587,7 +608,7 @@ async function startServer() {
                 date: iso,
                 dayType: 'school',
                 status: 'present',
-                remark: `Present: ${c.present}, Late: ${c.late}, Absent: ${c.absent}, Excused: ${c.excused}`,
+                remark: `Present: ${c.present}, Absent: ${c.absent}`,
               });
             } else {
               unmarkedCount += scopedStudents.length;
@@ -599,29 +620,63 @@ async function startServer() {
       }
     }
 
-    const markedDays = presentCount + absentCount + lateCount + excusedCount;
+    const markedDays = presentCount + absentCount;
     const attendancePct =
-      markedDays > 0 ? Math.round(((presentCount + lateCount) / markedDays) * 100) : 0;
+      markedDays > 0 ? Math.round((presentCount / markedDays) * 100) : 0;
+
+    const sectionById = new Map(db.sections.map((s) => [s.id, s]));
+    const classById = new Map(db.school_classes.map((c) => [c.id, c]));
+
+    const buildStudentSummaryList = (map: Map<number, { count: number; dates: string[] }>) =>
+      Array.from(map.entries())
+        .map(([sid, info]) => {
+          const st = db.students.find((x) => x.id === sid);
+          const sec = st ? sectionById.get(st.section_id) : undefined;
+          const cls = sec ? classById.get(sec.class_id) : undefined;
+          return {
+            studentId: sid,
+            rollNo: st?.roll_no || '',
+            name: st?.name || 'Student',
+            className: cls?.name || '',
+            sectionName: sec?.name || '',
+            count: info.count,
+            dates: info.dates.sort().reverse(),
+          };
+        })
+        .sort((a, b) => a.rollNo.localeCompare(b.rollNo));
+
+    const selectedSec = selectedStudent ? sectionById.get(selectedStudent.section_id) : undefined;
+    const selectedCls = selectedSec ? classById.get(selectedSec.class_id) : undefined;
 
     return res.json({
       classes: allowedClasses,
       sections: allowedSections,
-      students: allowedStudents.map((s) => ({
-        id: s.id,
-        rollNo: s.roll_no,
-        name: s.name,
-        sectionId: s.section_id,
-      })),
+      students: allowedStudents.map((s) => {
+        const sec = sectionById.get(s.section_id);
+        const cls = sec ? classById.get(sec.class_id) : undefined;
+        return {
+          id: s.id,
+          rollNo: s.roll_no,
+          name: s.name,
+          sectionId: s.section_id,
+          className: cls?.name || '',
+          sectionName: sec?.name || '',
+        };
+      }),
       selectedStudent: selectedStudent
         ? {
             id: selectedStudent.id,
             rollNo: selectedStudent.roll_no,
             name: selectedStudent.name,
             sectionId: selectedStudent.section_id,
+            className: selectedCls?.name || '',
+            sectionName: selectedSec?.name || '',
             guardianName: selectedStudent.guardian_name,
             guardianPhone: selectedStudent.guardian_phone,
           }
         : null,
+      markedDates: Array.from(markedDatesSet).sort(),
+      holidays: SCHOOL_HOLIDAYS_2026,
       range: { startDate, endDate },
       summary: {
         totalDays,
@@ -631,11 +686,11 @@ async function startServer() {
         markedDays,
         presentCount,
         absentCount,
-        lateCount,
-        excusedCount,
         unmarkedCount,
         attendancePct,
       },
+      presentList: buildStudentSummaryList(presentMap),
+      absentList: buildStudentSummaryList(absentMap),
       daily: daily.reverse(),
     });
   });

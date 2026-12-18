@@ -67,6 +67,7 @@ interface NavItem {
 const navByRole: Record<UserRole, NavItem[]> = {
   admin: [
     { label: 'Principal Overview', to: '/admin/dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { label: 'Student Analytics', to: '/admin/student-analytics', icon: <PieChart className="h-4 w-4" /> },
     { label: 'Classes & Years', to: '/admin/classes', icon: <BookOpen className="h-4 w-4" /> },
     { label: 'Subjects', to: '/admin/subjects', icon: <BookMarked className="h-4 w-4" /> },
     { label: 'Teacher Matrix', to: '/admin/assignments', icon: <UserCheck className="h-4 w-4" /> },
@@ -74,7 +75,6 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { label: 'Class Periods', to: '/admin/class-periods', icon: <Clock className="h-4 w-4" /> },
     { label: 'Circulars', to: '/admin/announcements', icon: <Megaphone className="h-4 w-4" /> },
     { label: 'Attendance Reports', to: '/admin/reports', icon: <FileBarChart2 className="h-4 w-4" /> },
-    { label: 'Student Analytics', to: '/admin/student-analytics', icon: <PieChart className="h-4 w-4" /> },
     { label: 'Google Drive', to: '/drive', icon: <HardDrive className="h-4 w-4" /> },
   ],
   teacher: [
