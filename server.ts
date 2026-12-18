@@ -484,19 +484,45 @@ async function startServer() {
       .filter((st) => allowedSectionIds.has(st.section_id))
       .sort((a, b) => a.roll_no.localeCompare(b.roll_no));
 
-    const requestedStudentId = Number(req.query.student_id || 0);
-    const selectedStudent =
-      allowedStudents.find((s) => s.id === requestedStudentId) ?? allowedStudents[0] ?? null;
+    const requestedClassId = req.query.class_id && req.query.class_id !== 'all' ? Number(req.query.class_id) : null;
+    const requestedSectionId = req.query.section_id && req.query.section_id !== 'all' ? Number(req.query.section_id) : null;
+    const scopedSectionIds = new Set(
+      allowedSections
+        .filter((s) => {
+          if (requestedSectionId) return s.id === requestedSectionId;
+          if (requestedClassId) return s.class_id === requestedClassId;
+          return true;
+        })
+        .map((s) => s.id)
+    );
+    const scopedStudents = allowedStudents.filter((st) => scopedSectionIds.has(st.section_id));
+
+    const isAllStudents = req.query.student_id === 'all';
+    const requestedStudentId = !isAllStudents ? Number(req.query.student_id || 0) : 0;
+    const selectedStudent = isAllStudents
+      ? null
+      : scopedStudents.find((s) => s.id === requestedStudentId) ?? scopedStudents[0] ?? null;
 
     const startDate = String(req.query.start_date || '2026-07-01').slice(0, 10);
     const endDate = String(req.query.end_date || todayISO()).slice(0, 10);
 
+    const scopedStudentIds = new Set(scopedStudents.map((s) => s.id));
     const recordByDate = new Map<string, { status: string; remark: string }>();
-    if (selectedStudent) {
-      for (const rec of db.attendance_records) {
-        if (rec.student_id === selectedStudent.id && rec.date >= startDate && rec.date <= endDate) {
+    const countsByDate = new Map<string, { present: number; absent: number; late: number; excused: number }>();
+
+    for (const rec of db.attendance_records) {
+      if (rec.date < startDate || rec.date > endDate) continue;
+      if (selectedStudent) {
+        if (rec.student_id === selectedStudent.id) {
           recordByDate.set(rec.date, { status: rec.status, remark: rec.remark || '' });
         }
+      } else if (isAllStudents && scopedStudentIds.has(rec.student_id)) {
+        const cur = countsByDate.get(rec.date) || { present: 0, absent: 0, late: 0, excused: 0 };
+        if (rec.status === 'present') cur.present += 1;
+        else if (rec.status === 'absent') cur.absent += 1;
+        else if (rec.status === 'late') cur.late += 1;
+        else if (rec.status === 'excused') cur.excused += 1;
+        countsByDate.set(rec.date, cur);
       }
     }
 
@@ -518,7 +544,7 @@ async function startServer() {
       remark: string;
     }[] = [];
 
-    if (selectedStudent && startDate <= endDate) {
+    if ((selectedStudent || isAllStudents) && startDate <= endDate) {
       const cursor = new Date(`${startDate}T00:00:00`);
       const end = new Date(`${endDate}T00:00:00`);
       let guard = 0;
@@ -537,14 +563,37 @@ async function startServer() {
           daily.push({ date: iso, dayType: 'weekend', status: 'weekend', remark: 'Saturday / Sunday Weekly Off' });
         } else {
           schoolDays += 1;
-          const rec = recordByDate.get(iso);
-          const status = rec?.status || 'unmarked';
-          if (status === 'present') presentCount += 1;
-          else if (status === 'absent') absentCount += 1;
-          else if (status === 'late') lateCount += 1;
-          else if (status === 'excused') excusedCount += 1;
-          else unmarkedCount += 1;
-          daily.push({ date: iso, dayType: 'school', status, remark: rec?.remark || '' });
+          if (selectedStudent) {
+            const rec = recordByDate.get(iso);
+            const status = rec?.status || 'unmarked';
+            if (status === 'present') presentCount += 1;
+            else if (status === 'absent') absentCount += 1;
+            else if (status === 'late') lateCount += 1;
+            else if (status === 'excused') excusedCount += 1;
+            else unmarkedCount += 1;
+            daily.push({ date: iso, dayType: 'school', status, remark: rec?.remark || '' });
+          } else {
+            const c = countsByDate.get(iso);
+            if (c) {
+              presentCount += c.present;
+              absentCount += c.absent;
+              lateCount += c.late;
+              excusedCount += c.excused;
+              const markedToday = c.present + c.absent + c.late + c.excused;
+              if (markedToday < scopedStudents.length) {
+                unmarkedCount += scopedStudents.length - markedToday;
+              }
+              daily.push({
+                date: iso,
+                dayType: 'school',
+                status: 'present',
+                remark: `Present: ${c.present}, Late: ${c.late}, Absent: ${c.absent}, Excused: ${c.excused}`,
+              });
+            } else {
+              unmarkedCount += scopedStudents.length;
+              daily.push({ date: iso, dayType: 'school', status: 'unmarked', remark: 'No attendance marked' });
+            }
+          }
         }
         cursor.setDate(cursor.getDate() + 1);
       }

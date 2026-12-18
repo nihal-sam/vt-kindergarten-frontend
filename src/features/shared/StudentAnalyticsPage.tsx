@@ -83,7 +83,7 @@ export function StudentAnalyticsPage() {
   const [toMonth, setToMonth] = useState<string>('2026-12');
   const [classId, setClassId] = useState<string>('all');
   const [sectionId, setSectionId] = useState<string>('all');
-  const [studentId, setStudentId] = useState<string>('');
+  const [studentId, setStudentId] = useState<string>('all');
   const [dayFilter, setDayFilter] = useState<'all' | 'school' | 'holiday'>('all');
 
   const { startDate, endDate } = useMemo(() => {
@@ -111,13 +111,15 @@ export function StudentAnalyticsPage() {
   }, [preset, singleDate, fromMonth, toMonth, today]);
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['student-analytics', studentId, startDate, endDate],
+    queryKey: ['student-analytics', classId, sectionId, studentId, startDate, endDate],
     queryFn: async () => {
       const params: Record<string, string> = {
         start_date: startDate,
         end_date: endDate,
+        class_id: classId,
+        section_id: sectionId,
+        student_id: studentId || 'all',
       };
-      if (studentId) params.student_id = studentId;
       const res = await apiClient.get<AnalyticsResponse>('/student-analytics', { params });
       return res.data;
     },
@@ -260,10 +262,11 @@ export function StudentAnalyticsPage() {
         <div>
           <label className="block text-[11px] font-medium text-[var(--app-text-muted)] mb-1">Student</label>
           <select
-            value={studentId || String(data.selectedStudent?.id || '')}
+            value={studentId || 'all'}
             onChange={(e) => setStudentId(e.target.value)}
             className={`${selectCls} w-full`}
           >
+            <option value="all">All Students (Class / Section)</option>
             {filteredStudents.map((st) => (
               <option key={st.id} value={st.id}>
                 {st.rollNo} — {st.name}
@@ -336,11 +339,19 @@ export function StudentAnalyticsPage() {
                 100% Attendance Breakdown
               </span>
               <h3 className="text-lg font-bold text-[var(--app-text-primary)] mt-1">
-                {data.selectedStudent?.name || 'No Student Selected'}
+                {data.selectedStudent
+                  ? data.selectedStudent.name
+                  : classId !== 'all'
+                    ? `${data.classes.find((c) => c.id === Number(classId))?.name || 'Class'} Summary`
+                    : 'All Classes Summary'}
               </h3>
-              {data.selectedStudent && (
+              {data.selectedStudent ? (
                 <p className="text-xs text-[var(--app-text-muted)]">
                   Roll {data.selectedStudent.rollNo} · Guardian: {data.selectedStudent.guardianName}
+                </p>
+              ) : (
+                <p className="text-xs text-[var(--app-text-muted)]">
+                  {filteredStudents.length} student(s) aggregated
                 </p>
               )}
             </div>
