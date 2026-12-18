@@ -9,6 +9,7 @@ import {
   type PushDeliveryResult,
 } from './server/firebasePush.ts';
 import {
+  SCHOOL_HOLIDAYS_2026,
   getDb,
   initDb,
   hashPassword,
@@ -459,6 +460,135 @@ async function startServer() {
       saveDb(db);
     }
     return res.json(ann);
+  });
+
+  // Shared Individual Student Attendance Analytics (Owner & Teacher)
+  api.get('/student-analytics', requireAuth, requireRole(['admin', 'teacher']), (req: AuthenticatedRequest, res) => {
+    const db = getDb();
+    const user = req.authUser!;
+
+    // Teacher sees sections they are assigned to; Owner sees all sections
+    const allowedSections =
+      user.role === 'admin'
+        ? db.sections
+        : db.sections.filter((s) => s.class_teacher_id === user.id);
+
+    const allowedSectionIds = new Set(allowedSections.map((s) => s.id));
+    const allowedClassIds = new Set(allowedSections.map((s) => s.class_id));
+    const allowedClasses =
+      user.role === 'admin'
+        ? db.school_classes
+        : db.school_classes.filter((c) => allowedClassIds.has(c.id));
+
+    const allowedStudents = db.students
+      .filter((st) => allowedSectionIds.has(st.section_id))
+      .sort((a, b) => a.roll_no.localeCompare(b.roll_no));
+
+    const requestedStudentId = Number(req.query.student_id || 0);
+    const selectedStudent =
+      allowedStudents.find((s) => s.id === requestedStudentId) ?? allowedStudents[0] ?? null;
+
+    const startDate = String(req.query.start_date || '2026-07-01').slice(0, 10);
+    const endDate = String(req.query.end_date || todayISO()).slice(0, 10);
+
+    const recordByDate = new Map<string, { status: string; remark: string }>();
+    if (selectedStudent) {
+      for (const rec of db.attendance_records) {
+        if (rec.student_id === selectedStudent.id && rec.date >= startDate && rec.date <= endDate) {
+          recordByDate.set(rec.date, { status: rec.status, remark: rec.remark || '' });
+        }
+      }
+    }
+
+    let totalDays = 0;
+    let schoolDays = 0;
+    let holidaysCount = 0;
+    let weekendDaysCount = 0;
+    let presentCount = 0;
+    let absentCount = 0;
+    let lateCount = 0;
+    let excusedCount = 0;
+    let unmarkedCount = 0;
+
+    const daily: {
+      date: string;
+      dayType: 'school' | 'weekend' | 'holiday';
+      holidayName?: string;
+      status: string;
+      remark: string;
+    }[] = [];
+
+    if (selectedStudent && startDate <= endDate) {
+      const cursor = new Date(`${startDate}T00:00:00`);
+      const end = new Date(`${endDate}T00:00:00`);
+      let guard = 0;
+      while (cursor <= end && guard < 400) {
+        guard += 1;
+        const iso = cursor.toISOString().slice(0, 10);
+        const dow = cursor.getDay();
+        totalDays += 1;
+        const holidayName = SCHOOL_HOLIDAYS_2026[iso];
+
+        if (holidayName) {
+          holidaysCount += 1;
+          daily.push({ date: iso, dayType: 'holiday', holidayName, status: 'holiday', remark: holidayName });
+        } else if (dow === 0 || dow === 6) {
+          weekendDaysCount += 1;
+          daily.push({ date: iso, dayType: 'weekend', status: 'weekend', remark: 'Saturday / Sunday Weekly Off' });
+        } else {
+          schoolDays += 1;
+          const rec = recordByDate.get(iso);
+          const status = rec?.status || 'unmarked';
+          if (status === 'present') presentCount += 1;
+          else if (status === 'absent') absentCount += 1;
+          else if (status === 'late') lateCount += 1;
+          else if (status === 'excused') excusedCount += 1;
+          else unmarkedCount += 1;
+          daily.push({ date: iso, dayType: 'school', status, remark: rec?.remark || '' });
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+
+    const markedDays = presentCount + absentCount + lateCount + excusedCount;
+    const attendancePct =
+      markedDays > 0 ? Math.round(((presentCount + lateCount) / markedDays) * 100) : 0;
+
+    return res.json({
+      classes: allowedClasses,
+      sections: allowedSections,
+      students: allowedStudents.map((s) => ({
+        id: s.id,
+        rollNo: s.roll_no,
+        name: s.name,
+        sectionId: s.section_id,
+      })),
+      selectedStudent: selectedStudent
+        ? {
+            id: selectedStudent.id,
+            rollNo: selectedStudent.roll_no,
+            name: selectedStudent.name,
+            sectionId: selectedStudent.section_id,
+            guardianName: selectedStudent.guardian_name,
+            guardianPhone: selectedStudent.guardian_phone,
+          }
+        : null,
+      range: { startDate, endDate },
+      summary: {
+        totalDays,
+        schoolDays,
+        holidaysCount,
+        weekendDaysCount,
+        markedDays,
+        presentCount,
+        absentCount,
+        lateCount,
+        excusedCount,
+        unmarkedCount,
+        attendancePct,
+      },
+      daily: daily.reverse(),
+    });
   });
 
   // ========================

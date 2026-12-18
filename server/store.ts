@@ -868,15 +868,92 @@ export function getDb(): ServerDatabase {
   return cachedDb;
 }
 
+export const SCHOOL_HOLIDAYS_2026: Record<string, string> = {
+  '2026-08-15': 'Independence Day',
+  '2026-09-14': 'Ganesh Chaturthi',
+  '2026-10-02': 'Gandhi Jayanti',
+  '2026-10-20': 'Dussehra Holiday',
+  '2026-11-09': 'Diwali Holiday',
+  '2026-11-10': 'Diwali Break',
+  '2026-11-24': 'Guru Nanak Jayanti',
+};
+
+export function ensureSixMonthDemoAttendance(db: ServerDatabase): boolean {
+  const hasJulyRecord = db.attendance_records.some((r) => r.date.startsWith('2026-07-'));
+  if (hasJulyRecord) return false;
+
+  const existingKeys = new Set(
+    db.attendance_records.map((r) => `${r.student_id}:${r.date}`)
+  );
+
+  const sectionTeacherMap = new Map<number, number>();
+  for (const sec of db.sections) {
+    sectionTeacherMap.set(sec.id, sec.class_teacher_id ?? 1);
+  }
+
+  const start = new Date('2026-07-01T00:00:00');
+  const end = new Date('2026-12-18T00:00:00');
+  const cursor = new Date(start);
+  let added = false;
+
+  while (cursor <= end) {
+    const iso = cursor.toISOString().slice(0, 10);
+    const dow = cursor.getDay();
+    if (dow !== 0 && dow !== 6 && !SCHOOL_HOLIDAYS_2026[iso]) {
+      const dayNum = Number(iso.slice(8, 10));
+      const monthNum = Number(iso.slice(5, 7));
+      for (const st of db.students) {
+        const key = `${st.id}:${iso}`;
+        if (existingKeys.has(key)) continue;
+        const hash = (st.id * 31 + dayNum * 17 + monthNum * 13) % 100;
+        let status: AttendanceStatus = 'present';
+        let remark = '';
+        if (hash < 4) {
+          status = 'absent';
+          remark = 'Unwell — parent informed';
+        } else if (hash < 9) {
+          status = 'late';
+          remark = 'Arrived 10 mins late';
+        } else if (hash < 12) {
+          status = 'excused';
+          remark = 'Approved family leave';
+        }
+        db.seq += 1;
+        db.attendance_records.push({
+          id: db.seq,
+          student_id: st.id,
+          section_id: st.section_id,
+          date: iso,
+          status,
+          remark,
+          marked_by: sectionTeacherMap.get(st.section_id) ?? 1,
+          updated_at: `${iso}T09:15:00.000Z`,
+        });
+        existingKeys.add(key);
+        added = true;
+      }
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return added;
+}
+
 export async function initDb(): Promise<void> {
   const remote = await loadDbFromSupabase();
   if (remote) {
     cachedDb = remote;
+    if (ensureSixMonthDemoAttendance(cachedDb)) {
+      await saveDbToSupabase(cachedDb);
+    }
     console.log('[Store] Loaded database state from Supabase.');
     return;
   }
   const local = getDb();
-  await saveDbToSupabase(local);
+  if (ensureSixMonthDemoAttendance(local)) {
+    saveDb(local);
+  } else {
+    await saveDbToSupabase(local);
+  }
 }
 
 export function saveDb(db: ServerDatabase): void {

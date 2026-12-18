@@ -25,6 +25,7 @@ import { ParentAttendancePage } from '../features/parent/ParentAttendancePage';
 import { ParentAnnouncementsPage } from '../features/parent/ParentAnnouncementsPage';
 import { ParentLeaveRequestsPage } from '../features/parent/ParentLeaveRequestsPage';
 import { GoogleDrivePage } from '../features/shared/GoogleDrivePage';
+import { StudentAnalyticsPage } from '../features/shared/StudentAnalyticsPage';
 
 function RootRedirect() {
   const { isAuthenticated, user } = useAuth();
@@ -69,6 +70,7 @@ export function AppRoutes() {
           <Route path="/admin/announcements" element={<AdminAnnouncementsPage />} />
           <Route path="/admin/class-periods" element={<ClassPeriodsPage />} />
           <Route path="/admin/reports" element={<AttendanceReportsPage />} />
+          <Route path="/admin/student-analytics" element={<StudentAnalyticsPage />} />
         </Route>
       </Route>
 
@@ -83,6 +85,7 @@ export function AppRoutes() {
           />
           <Route path="/teacher/attendance/:sectionId" element={<MarkAttendancePage />} />
           <Route path="/teacher/leave-requests" element={<TeacherLeaveRequestsPage />} />
+          <Route path="/teacher/student-analytics" element={<StudentAnalyticsPage />} />
           <Route path="/teacher/announcements" element={<TeacherAnnouncementsPage />} />
         </Route>
       </Route>

@@ -28,6 +28,7 @@ import {
   BookMarked,
   BookOpen,
   CalendarDays,
+  PieChart,
   ChevronDown,
   ClipboardCheck,
   Clock,
@@ -73,12 +74,14 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { label: 'Class Periods', to: '/admin/class-periods', icon: <Clock className="h-4 w-4" /> },
     { label: 'Circulars', to: '/admin/announcements', icon: <Megaphone className="h-4 w-4" /> },
     { label: 'Attendance Reports', to: '/admin/reports', icon: <FileBarChart2 className="h-4 w-4" /> },
+    { label: 'Student Analytics', to: '/admin/student-analytics', icon: <PieChart className="h-4 w-4" /> },
     { label: 'Google Drive', to: '/drive', icon: <HardDrive className="h-4 w-4" /> },
   ],
   teacher: [
     { label: 'Classrooms', to: '/teacher/dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
     { label: 'Class Periods', to: '/teacher/periods', icon: <Clock className="h-4 w-4" /> },
     { label: 'Leave Requests', to: '/teacher/leave-requests', icon: <ClipboardCheck className="h-4 w-4" /> },
+    { label: 'Student Analytics', to: '/teacher/student-analytics', icon: <PieChart className="h-4 w-4" /> },
     { label: 'Circulars', to: '/teacher/announcements', icon: <Megaphone className="h-4 w-4" /> },
     { label: 'Google Drive', to: '/drive', icon: <HardDrive className="h-4 w-4" /> },
   ],
@@ -99,6 +102,7 @@ function getPageTitle(pathname: string): string {
   if (pathname.includes('/admin/class-periods')) return 'Class Periods & Time Fixing';
   if (pathname.includes('/admin/announcements')) return 'Circulars & Announcements';
   if (pathname.includes('/admin/reports')) return 'Attendance Reports';
+  if (pathname.includes('/student-analytics')) return 'Student Attendance Analytics';
   if (pathname.includes('/teacher/dashboard')) return 'Teacher Dashboard';
   if (pathname.includes('/teacher/periods/') && pathname.includes('/attendance')) {
     return 'Mark Period Attendance';
