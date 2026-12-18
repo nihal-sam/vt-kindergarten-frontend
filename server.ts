@@ -2563,8 +2563,9 @@ async function startServer() {
 
   app.use('/api/v1', api);
 
-  // Mount Vite dev server in development or static dist/ in production
-  if (process.env.NODE_ENV !== 'production') {
+  // Mount Vite dev server in development or static dist/ in production (skip Vite on Render to save RAM)
+  const isProdOrRender = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
+  if (!isProdOrRender) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -2573,10 +2574,16 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    if (fs.existsSync(path.join(distDir, 'index.html'))) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    } else {
+      app.get('/', (_req, res) => {
+        res.json({ status: 'ok', service: 'vt-kindergarten-api' });
+      });
+    }
   }
 
   await initDb();
