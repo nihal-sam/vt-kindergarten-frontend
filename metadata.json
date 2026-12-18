@@ -1,0 +1,6 @@
+{
+  "name": "VT Kindergarten School",
+  "description": "Attendance, classroom management, and parent communication portal for VT Kindergarten School.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
