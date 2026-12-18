@@ -48,7 +48,7 @@ export function extractApiErrorMessage(error: unknown, fallback = 'Something wen
     return axiosErr.response.data.message;
   }
   if (axiosErr?.code === 'ERR_NETWORK' || (!axiosErr?.response && axiosErr?.isAxiosError)) {
-    return 'Unable to reach the Laravel API server. Check the API URL and CORS configuration.';
+    return 'Unable to reach the API server. If the server is waking up, please wait a few seconds and try again.';
   }
   if (error instanceof Error && error.message) {
     return error.message;
