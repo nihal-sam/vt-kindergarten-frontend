@@ -96,7 +96,6 @@ export function StudentAnalyticsPage() {
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [studentDropdownOpen, setStudentDropdownOpen] = useState<boolean>(false);
 
-  const [dayFilter, setDayFilter] = useState<'all' | 'school' | 'holiday'>('all');
   const [listModal, setListModal] = useState<'present' | 'absent' | null>(null);
 
   const { data, isLoading, isError } = useQuery({
@@ -143,13 +142,6 @@ export function StudentAnalyticsPage() {
       { name: 'Absent', value: absentCount, color: '#ef4444' },
     ].filter((item) => item.value > 0);
   }, [data]);
-
-  const displayedDays = useMemo(() => {
-    if (!data) return [];
-    if (dayFilter === 'school') return data.daily.filter((d) => d.dayType === 'school');
-    if (dayFilter === 'holiday') return data.daily.filter((d) => d.dayType !== 'school');
-    return data.daily;
-  }, [data, dayFilter]);
 
   const calendarCells = useMemo(() => {
     const firstDow = new Date(calYear, calMonth, 1).getDay();
@@ -611,75 +603,6 @@ export function StudentAnalyticsPage() {
               {data.summary.holidaysCount} school holidays · {data.summary.weekendDaysCount} Sat/Sun
             </p>
           </div>
-        </div>
-      </div>
-
-      {/* Day-by-Day Log */}
-      <div className="bg-[var(--app-bg-surface)] border border-[var(--app-border)] rounded-xl overflow-hidden shadow-sm">
-        <div className="px-5 py-4 border-b border-[var(--app-border)] flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-[var(--app-text-primary)]">
-            Day-by-Day Attendance & Holiday Log ({displayedDays.length} days)
-          </h3>
-          <div className="inline-flex items-center gap-1 bg-[var(--app-bg-subtle)] p-1 rounded-lg">
-            {(['all', 'school', 'holiday'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setDayFilter(f)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium ${
-                  dayFilter === f
-                    ? 'bg-[var(--app-bg-surface)] text-[var(--app-text-primary)] shadow-xs'
-                    : 'text-[var(--app-text-muted)]'
-                }`}
-              >
-                {f === 'all' ? 'All Days' : f === 'school' ? 'School Days' : 'Holidays & Weekends'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="overflow-x-auto max-h-96">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead className="sticky top-0 bg-[var(--app-bg-subtle)] border-b border-[var(--app-border)] text-xs text-[var(--app-text-muted)]">
-              <tr>
-                <th className="py-2.5 px-5">Date</th>
-                <th className="py-2.5 px-4">Type</th>
-                <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-5">Remarks / Holiday</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--app-divider)]">
-              {displayedDays.map((d) => {
-                const badgeCls =
-                  d.status === 'present'
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                    : d.status === 'absent'
-                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
-                      : d.status === 'holiday'
-                        ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300'
-                        : 'bg-[var(--app-bg-subtle)] text-[var(--app-text-muted)]';
-
-                return (
-                  <tr key={d.date} className="hover:bg-[var(--app-bg-hover)]/40">
-                    <td className="py-2.5 px-5 font-mono text-xs text-[var(--app-text-primary)]">
-                      {formatDisplayDate(d.date)}
-                    </td>
-                    <td className="py-2.5 px-4 text-xs text-[var(--app-text-secondary)] capitalize">
-                      {d.dayType}
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${badgeCls}`}>
-                        {d.status}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-5 text-xs text-[var(--app-text-muted)]">
-                      {d.remark || '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
         </div>
       </div>
 
