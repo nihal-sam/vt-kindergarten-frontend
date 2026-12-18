@@ -705,6 +705,150 @@ async function startServer() {
   const adminRouter = express.Router();
   adminRouter.use(requireAuth, requireRole(['admin']));
 
+  // Owner / Admin Direct Daily Attendance (Students by Class + Teachers)
+  adminRouter.get('/daily-attendance', (req, res) => {
+    const db = getDb();
+    const classes = [...db.school_classes].sort((a, b) => a.order - b.order);
+    const requestedClassId = Number(req.query.class_id || 0);
+    const selectedClass = classes.find((c) => c.id === requestedClassId) ?? classes[0] ?? null;
+    const date = String(req.query.date || todayISO()).slice(0, 10);
+
+    const sectionIds = selectedClass
+      ? new Set(db.sections.filter((s) => s.class_id === selectedClass.id).map((s) => s.id))
+      : new Set<number>();
+
+    const students = db.students
+      .filter((st) => sectionIds.has(st.section_id))
+      .sort((a, b) => a.roll_no.localeCompare(b.roll_no))
+      .map((st) => {
+        const existing = db.attendance_records.find(
+          (r) => r.student_id === st.id && r.date === date
+        );
+        return {
+          id: st.id,
+          rollNo: st.roll_no,
+          name: st.name,
+          sectionId: st.section_id,
+          status: existing ? (existing.status === 'absent' || existing.status === 'excused' ? 'absent' : 'present') : null,
+          remark: existing?.remark || '',
+        };
+      });
+
+    return res.json({
+      classes,
+      selectedClassId: selectedClass?.id ?? null,
+      date,
+      students,
+    });
+  });
+
+  adminRouter.post('/daily-attendance', (req: AuthenticatedRequest, res) => {
+    const db = getDb();
+    const date = String(req.body?.date || todayISO()).slice(0, 10);
+    const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+    const markedBy = req.authUser?.id ?? 1;
+    let savedCount = 0;
+
+    for (const entry of entries) {
+      const studentId = Number(entry?.student_id);
+      const status = entry?.status === 'absent' ? 'absent' : 'present';
+      const remark = String(entry?.remark || '').trim();
+      const student = db.students.find((s) => s.id === studentId);
+      if (!student) continue;
+
+      const existing = db.attendance_records.find(
+        (r) => r.student_id === studentId && r.date === date
+      );
+      if (existing) {
+        existing.status = status;
+        existing.remark = remark;
+        existing.marked_by = markedBy;
+        existing.updated_at = new Date().toISOString();
+      } else {
+        db.attendance_records.push({
+          id: nextId(db),
+          student_id: studentId,
+          section_id: student.section_id,
+          date,
+          status,
+          remark,
+          marked_by: markedBy,
+          updated_at: new Date().toISOString(),
+        });
+      }
+      savedCount += 1;
+    }
+
+    saveDb(db);
+    return res.json({ savedCount, date });
+  });
+
+  adminRouter.get('/teacher-attendance', (req, res) => {
+    const db = getDb();
+    const date = String(req.query.date || todayISO()).slice(0, 10);
+    const records = db.teacher_attendance_records || [];
+    const teachers = db.users
+      .filter((u) => u.role === 'teacher')
+      .map((t) => {
+        const existing = records.find((r) => r.teacher_id === t.id && r.date === date);
+        return {
+          id: t.id,
+          name: t.name,
+          username: t.username,
+          email: t.email,
+          phone: t.phone,
+          isActive: t.is_active,
+          status: existing ? existing.status : null,
+          remark: existing?.remark || '',
+        };
+      });
+
+    return res.json({ date, teachers });
+  });
+
+  adminRouter.post('/teacher-attendance', (req: AuthenticatedRequest, res) => {
+    const db = getDb();
+    if (!Array.isArray(db.teacher_attendance_records)) {
+      db.teacher_attendance_records = [];
+    }
+    const date = String(req.body?.date || todayISO()).slice(0, 10);
+    const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+    const markedBy = req.authUser?.id ?? 1;
+    let savedCount = 0;
+
+    for (const entry of entries) {
+      const teacherId = Number(entry?.teacher_id);
+      const status = entry?.status === 'absent' ? 'absent' : 'present';
+      const remark = String(entry?.remark || '').trim();
+      const teacher = db.users.find((u) => u.id === teacherId && u.role === 'teacher');
+      if (!teacher) continue;
+
+      const existing = db.teacher_attendance_records.find(
+        (r) => r.teacher_id === teacherId && r.date === date
+      );
+      if (existing) {
+        existing.status = status;
+        existing.remark = remark;
+        existing.marked_by = markedBy;
+        existing.updated_at = new Date().toISOString();
+      } else {
+        db.teacher_attendance_records.push({
+          id: nextId(db),
+          teacher_id: teacherId,
+          date,
+          status,
+          remark,
+          marked_by: markedBy,
+          updated_at: new Date().toISOString(),
+        });
+      }
+      savedCount += 1;
+    }
+
+    saveDb(db);
+    return res.json({ savedCount, date });
+  });
+
   adminRouter.get('/dashboard', (_req, res) => {
     const db = getDb();
     const today = todayISO();

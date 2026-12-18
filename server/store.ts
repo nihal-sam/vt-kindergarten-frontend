@@ -167,6 +167,15 @@ export interface ServerDatabase {
   subject_assignments: ServerSubjectAssignment[];
   students: ServerStudent[];
   attendance_records: ServerAttendanceRecord[];
+  teacher_attendance_records?: {
+    id: number;
+    teacher_id: number;
+    date: string;
+    status: 'present' | 'absent';
+    remark: string;
+    marked_by: number;
+    updated_at: string;
+  }[];
   leave_requests: ServerLeaveRequest[];
   announcements: ServerAnnouncement[];
   class_periods: ServerClassPeriod[];

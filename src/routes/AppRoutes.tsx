@@ -15,6 +15,7 @@ import { PeopleManagementPage } from '../features/admin/PeopleManagementPage';
 import { AdminAnnouncementsPage } from '../features/admin/AdminAnnouncementsPage';
 import { AttendanceReportsPage } from '../features/admin/AttendanceReportsPage';
 import { ClassPeriodsPage } from '../features/admin/ClassPeriodsPage';
+import { AdminMarkAttendancePage } from '../features/admin/AdminMarkAttendancePage';
 import { TeacherDashboardPage } from '../features/teacher/TeacherDashboardPage';
 import { MarkAttendancePage } from '../features/teacher/MarkAttendancePage';
 import { TeacherClassPeriodsPage } from '../features/teacher/TeacherClassPeriodsPage';
@@ -71,6 +72,7 @@ export function AppRoutes() {
           <Route path="/admin/class-periods" element={<ClassPeriodsPage />} />
           <Route path="/admin/reports" element={<AttendanceReportsPage />} />
           <Route path="/admin/student-analytics" element={<StudentAnalyticsPage />} />
+          <Route path="/admin/mark-attendance" element={<AdminMarkAttendancePage />} />
         </Route>
       </Route>
 
