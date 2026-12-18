@@ -144,11 +144,11 @@ export function StudentAnalyticsPage() {
     if (!data) return [];
     const { presentCount, lateCount, absentCount, excusedCount, markedDays } = data.summary;
     if (markedDays === 0) return [];
+    const totalPresent = presentCount + lateCount;
+    const totalAbsent = absentCount + excusedCount;
     const raw = [
-      { name: 'Present', value: presentCount, color: PIE_COLORS.Present },
-      { name: 'Late', value: lateCount, color: PIE_COLORS.Late },
-      { name: 'Absent', value: absentCount, color: PIE_COLORS.Absent },
-      { name: 'Excused', value: excusedCount, color: PIE_COLORS.Excused },
+      { name: 'Present', value: totalPresent, color: PIE_COLORS.Present },
+      { name: 'Absent', value: totalAbsent, color: PIE_COLORS.Absent },
     ].filter((item) => item.value > 0);
 
     return raw.map((item) => ({
