@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Calendar,
@@ -19,7 +19,6 @@ import {
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { apiClient } from '../../api/axios';
 import { TableSkeleton } from '../../components/ui/Feedback';
-import { Modal } from '../../components/ui/Modal';
 import { formatDisplayDate, todayISO } from '../../utils/formatDate';
 
 interface StudentSummaryItem {
@@ -99,7 +98,16 @@ export function StudentAnalyticsPage() {
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [studentDropdownOpen, setStudentDropdownOpen] = useState<boolean>(false);
 
-  const [listModal, setListModal] = useState<'present' | 'absent' | null>(null);
+  const [activeListTab, setActiveListTab] = useState<'present' | 'absent'>('present');
+  const listSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const formatDateDayYear = (iso: string) => {
+    const dt = new Date(`${iso}T00:00:00`);
+    const day = dt.toLocaleDateString('en-US', { weekday: 'long' });
+    const monthDay = dt.toLocaleDateString('en-US', { day: '2-digit', month: 'short' });
+    const year = dt.getFullYear();
+    return `${monthDay} - ${day} - ${year}`;
+  };
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['student-analytics', classId, sectionId, studentId, startDate, endDate],
@@ -141,22 +149,6 @@ export function StudentAnalyticsPage() {
     [filteredSections]
   );
 
-  const festivalsInRange = useMemo(() => {
-    if (!data) return [];
-    const grouped = new Map<string, string[]>();
-    for (const [iso, name] of Object.entries(data.holidays || {})) {
-      if (iso >= startDate && iso <= endDate) {
-        const list = grouped.get(name) || [];
-        list.push(iso);
-        grouped.set(name, list);
-      }
-    }
-    return Array.from(grouped.entries()).map(([name, dates]) => ({
-      name,
-      dates: dates.sort(),
-    }));
-  }, [data, startDate, endDate]);
-
   const handleDownloadExcel = () => {
     if (!data) return;
     const rows: string[][] = [
@@ -164,10 +156,9 @@ export function StudentAnalyticsPage() {
       ['Scope', activeTitle],
       ['Date Range', `${startDate} to ${endDate}`],
       ['School Days', String(data.summary.schoolDays)],
-      ['Present Marks', String(data.summary.presentCount)],
-      ['Absent Marks', String(data.summary.absentCount)],
+      ['Present Days', String(data.summary.presentCount)],
+      ['Absent Days', String(data.summary.absentCount)],
       ['Present %', `${data.summary.attendancePct}%`],
-      ['Holidays & Sat/Sun Offs', String(data.summary.holidaysCount + data.summary.weekendDaysCount)],
       [],
       ['Roll No', 'Student Name', 'Class', 'Present Days', 'Absent Days', 'Attendance %'],
     ];
@@ -182,6 +173,18 @@ export function StudentAnalyticsPage() {
       const total = p + a;
       const pct = total > 0 ? Math.round((p / total) * 100) : 0;
       rows.push([st.rollNo, st.name, st.className, String(p), String(a), `${pct}%`]);
+    }
+
+    rows.push([], ['Line-by-Line Present & Absent Dates'], ['Roll No', 'Student Name', 'Class', 'Status', 'Date - Day - Year']);
+    for (const item of data.presentList) {
+      for (const dt of item.dates) {
+        rows.push([item.rollNo, item.name, item.className, 'Present', formatDateDayYear(dt)]);
+      }
+    }
+    for (const item of data.absentList) {
+      for (const dt of item.dates) {
+        rows.push([item.rollNo, item.name, item.className, 'Absent', formatDateDayYear(dt)]);
+      }
     }
 
     const csv = rows
@@ -246,7 +249,7 @@ export function StudentAnalyticsPage() {
   const selectCls =
     'h-10 px-3 rounded-lg bg-[var(--app-bg-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-primary)]';
 
-  const modalItems = listModal === 'present' ? data.presentList : data.absentList;
+  const activeListItems = activeListTab === 'present' ? data.presentList : data.absentList;
 
   const activeTitle = data.selectedStudent
     ? data.selectedStudent.name
@@ -377,48 +380,52 @@ export function StudentAnalyticsPage() {
                       <button
                         key={iso}
                         type="button"
-                        title={holidayName || (isMarked ? 'Attendance marked' : isWeekend ? 'Weekly Off' : iso)}
+                        title={
+                          holidayName
+                            ? `Festival / Holiday: ${holidayName}`
+                            : isWeekend
+                              ? 'Weekend (Sat/Sun Leave)'
+                              : isMarked
+                                ? 'School Day (Attendance Marked)'
+                                : 'Unmarked School Day'
+                        }
                         onClick={() => handleDateCellClick(iso)}
-                        className={`relative h-9 rounded-lg text-xs font-medium flex flex-col items-center justify-center transition-colors ${
+                        className={`relative h-9 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors ${
                           isEdge
-                            ? 'bg-[var(--app-accent)] text-white font-bold shadow-xs'
-                            : isInRange
-                              ? 'bg-[var(--app-accent)]/15 text-[var(--app-text-primary)]'
-                              : holidayName
-                                ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30'
-                                : isWeekend
-                                  ? 'text-[var(--app-text-muted)]/60'
-                                  : isMarked
-                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                                    : 'text-[var(--app-text-primary)] hover:bg-[var(--app-bg-subtle)]'
-                        }`}
+                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold ring-2 ring-[var(--app-accent)]'
+                            : holidayName
+                              ? 'bg-purple-500/20 text-purple-700 dark:text-purple-200 border border-purple-500/40'
+                              : isWeekend
+                                ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 border border-emerald-500/40'
+                                : isMarked
+                                  ? 'bg-blue-500/20 text-blue-700 dark:text-blue-200 border border-blue-500/40'
+                                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-200 border border-rose-500/30'
+                        } ${isInRange && !isEdge ? 'ring-2 ring-[var(--app-accent)]/60' : ''}`}
                       >
                         <span>{dayNum}</span>
-                        <span className="flex gap-0.5 mt-0.5">
-                          {isMarked && !isEdge && (
-                            <span className="h-1 w-1 rounded-full bg-emerald-500" />
-                          )}
-                          {holidayName && !isEdge && (
-                            <span className="h-1 w-1 rounded-full bg-purple-500" />
-                          )}
-                        </span>
                       </button>
                     );
                   })}
                 </div>
 
-                <div className="mt-3 pt-3 border-t border-[var(--app-border)] flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--app-text-muted)]">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" /> Marked
+                <div className="mt-3 pt-3 border-t border-[var(--app-border)] space-y-2 text-[10px] text-[var(--app-text-muted)]">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded bg-blue-500/40 border border-blue-500" /> School Day (Marked)
                     </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-purple-500" /> Holiday
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded bg-emerald-500/40 border border-emerald-500" /> Sat/Sun Leave
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded bg-purple-500/40 border border-purple-500" /> Festival / Holiday
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded bg-rose-500/30 border border-rose-500" /> Unmarked
                     </span>
                   </div>
-                  <span>
-                    {draftStart ? 'Click end date' : 'Click start then end date'}
-                  </span>
+                  <div className="text-right font-medium text-[var(--app-text-secondary)]">
+                    {draftStart ? 'Click end date' : 'Click start date, then end date'}
+                  </div>
                 </div>
               </div>
             )}
@@ -618,7 +625,10 @@ export function StudentAnalyticsPage() {
         <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <button
             type="button"
-            onClick={() => setListModal('present')}
+            onClick={() => {
+              setActiveListTab('present');
+              setTimeout(() => listSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+            }}
             className="text-left bg-[var(--app-bg-surface)] border border-[var(--app-border)] hover:border-emerald-500 rounded-2xl p-5 shadow-sm transition-colors cursor-pointer"
           >
             <div className="flex items-center justify-between">
@@ -627,7 +637,7 @@ export function StudentAnalyticsPage() {
                 <span>Present</span>
               </span>
               <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                View List →
+                View Dates ↓
               </span>
             </div>
             <div className="text-3xl font-bold text-[var(--app-text-primary)] mt-3 tabular-nums">
@@ -642,7 +652,10 @@ export function StudentAnalyticsPage() {
 
           <button
             type="button"
-            onClick={() => setListModal('absent')}
+            onClick={() => {
+              setActiveListTab('absent');
+              setTimeout(() => listSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+            }}
             className="text-left bg-[var(--app-bg-surface)] border border-[var(--app-border)] hover:border-rose-500 rounded-2xl p-5 shadow-sm transition-colors cursor-pointer"
           >
             <div className="flex items-center justify-between">
@@ -651,7 +664,7 @@ export function StudentAnalyticsPage() {
                 <span>Absent</span>
               </span>
               <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                View List →
+                View Dates ↓
               </span>
             </div>
             <div className="text-3xl font-bold text-[var(--app-text-primary)] mt-3 tabular-nums">
@@ -692,86 +705,97 @@ export function StudentAnalyticsPage() {
         </div>
       </div>
 
-      {/* Festivals, Holidays & Weekly Offs in Selected Range */}
-      <div className="bg-[var(--app-bg-surface)] border border-[var(--app-border)] rounded-2xl p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 className="text-sm font-bold text-[var(--app-text-primary)] flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-purple-500" />
-            <span>Festivals, Holidays & Weekly Offs ({formatDisplayDate(startDate)} → {formatDisplayDate(endDate)})</span>
-          </h3>
-          <span className="text-xs text-[var(--app-text-muted)]">
-            {data.summary.weekendDaysCount} Sat/Sun Offs · {data.summary.holidaysCount} Holiday/Event Day(s)
-          </span>
-        </div>
-        {festivalsInRange.length === 0 ? (
-          <p className="text-xs text-[var(--app-text-muted)]">
-            No school festivals or holidays in this date range (only Saturday/Sunday weekly offs).
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {festivalsInRange.map((fest) => {
-              const label =
-                fest.dates.length === 1
-                  ? formatDisplayDate(fest.dates[0])
-                  : `${formatDisplayDate(fest.dates[0])} – ${formatDisplayDate(fest.dates[fest.dates.length - 1])}`;
-              return (
-                <div
-                  key={fest.name}
-                  className="px-3 py-1.5 rounded-lg bg-purple-500/10 border border-purple-500/25 text-xs"
-                >
-                  <span className="font-semibold text-purple-700 dark:text-purple-300">{fest.name}</span>
-                  <span className="text-[var(--app-text-muted)] ml-1.5">({label})</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Present / Absent Student List Modal */}
-      <Modal
-        open={!!listModal}
-        onClose={() => setListModal(null)}
-        title={listModal === 'present' ? 'Present Students List' : 'Absent Students List'}
+      {/* Line-by-Line Present / Absent Dates Section (also included in PDF print) */}
+      <div
+        ref={listSectionRef}
+        className="bg-[var(--app-bg-surface)] border border-[var(--app-border)] rounded-2xl overflow-hidden shadow-sm scroll-mt-24"
       >
-        <div className="space-y-3 max-h-96 overflow-y-auto">
-          {modalItems.length === 0 ? (
-            <p className="text-xs text-[var(--app-text-muted)] py-4 text-center">
-              No {listModal} records found in this date range.
+        <div className="px-5 py-4 border-b border-[var(--app-border)] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-[var(--app-text-primary)]">
+              {activeListTab === 'present' ? 'Present Dates — Line by Line' : 'Absent Dates — Line by Line'}
+            </h3>
+            <p className="text-xs text-[var(--app-text-muted)]">
+              {activeTitle} · {formatDisplayDate(startDate)} → {formatDisplayDate(endDate)}
+            </p>
+          </div>
+          <div className="no-print inline-flex items-center gap-1 bg-[var(--app-bg-subtle)] p-1 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setActiveListTab('present')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                activeListTab === 'present'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
+              }`}
+            >
+              Present ({data.summary.presentCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveListTab('absent')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                activeListTab === 'absent'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
+              }`}
+            >
+              Absent ({data.summary.absentCount})
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          {activeListItems.length === 0 ? (
+            <p className="text-xs text-[var(--app-text-muted)] py-8 text-center">
+              No {activeListTab} records found in this date range.
             </p>
           ) : (
-            modalItems.map((item) => (
-              <div
-                key={item.studentId}
-                className="p-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-bg-subtle)] flex items-start justify-between gap-3"
-              >
-                <div>
-                  <div className="text-sm font-semibold text-[var(--app-text-primary)]">
-                    <span className="font-mono text-xs text-[var(--app-accent)] mr-2">{item.rollNo}</span>
-                    {item.name}
-                  </div>
-                  <div className="text-xs text-[var(--app-text-muted)]">
-                    {item.className} · Section {item.sectionName}
-                  </div>
-                  <div className="text-[11px] text-[var(--app-text-secondary)] mt-1">
-                    Dates: {item.dates.slice(0, 6).map(formatDisplayDate).join(', ')}
-                    {item.dates.length > 6 ? ` +${item.dates.length - 6} more` : ''}
-                  </div>
-                </div>
-                <span
-                  className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
-                    listModal === 'present'
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
-                  }`}
-                >
-                  {item.count} day(s)
-                </span>
-              </div>
-            ))
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="bg-[var(--app-bg-subtle)] border-b border-[var(--app-border)] text-xs text-[var(--app-text-muted)]">
+                  <th className="py-2.5 px-5">Roll No</th>
+                  <th className="py-2.5 px-4">Student Name</th>
+                  <th className="py-2.5 px-4">Class</th>
+                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-5">Date - Day - Year</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--app-divider)]">
+                {activeListItems.flatMap((item) =>
+                  item.dates.map((iso) => (
+                    <tr key={`${item.studentId}-${iso}`} className="hover:bg-[var(--app-bg-hover)]/40">
+                      <td className="py-2.5 px-5 font-mono text-xs font-semibold text-[var(--app-accent)]">
+                        {item.rollNo}
+                      </td>
+                      <td className="py-2.5 px-4 font-medium text-[var(--app-text-primary)]">
+                        {item.name}
+                      </td>
+                      <td className="py-2.5 px-4 text-xs text-[var(--app-text-secondary)]">
+                        {item.className}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                            activeListTab === 'present'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                          }`}
+                        >
+                          {activeListTab}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-5 font-mono text-xs text-[var(--app-text-primary)]">
+                        {formatDateDayYear(iso)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           )}
         </div>
-      </Modal>
+      </div>
     </div>
   );
 }
