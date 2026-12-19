@@ -774,12 +774,19 @@ async function startServer() {
   // ========================
   // PUBLIC WEBSITE ROUTES (/api/v1/public/*)
   // ========================
+  const BOT_UA_PATTERN =
+    /bot|crawler|spider|headlesschrome|playwright|puppeteer|phantomjs|selenium|curl|wget|python-requests|httpclient|axios|lighthouse|pagespeed|gptbot|claudebot|perplexitybot|anthropic|openai|googlebot|bingbot|yandex|ahrefs|semrush|mj12bot|bytespider|applebot|facebookexternalhit|slackbot|whatsapp/i;
+
   api.post('/public/visits', (req, res) => {
+    const ua = String(req.body?.user_agent || req.headers['user-agent'] || '').slice(0, 250);
+    if (!ua || BOT_UA_PATTERN.test(ua)) {
+      return res.status(200).json({ ok: true, ignored: true });
+    }
     const db = getDb();
     if (!Array.isArray(db.website_visits)) db.website_visits = [];
     const visit = {
       id: nextId(db),
-      user_agent: String(req.body?.user_agent || req.headers['user-agent'] || '').slice(0, 250),
+      user_agent: ua,
       referrer: String(req.body?.referrer || 'Direct/Unknown').slice(0, 200),
       language: String(req.body?.language || 'Unknown').slice(0, 40),
       screen_width: Number(req.body?.screen_width || 0),
@@ -833,7 +840,9 @@ async function startServer() {
     const list = db.admissions_enquiries || [];
     const admissions = list.filter((x) => x.kind === 'admission');
     const enquiries = list.filter((x) => x.kind === 'enquiry');
-    const visits = db.website_visits || [];
+    const visits = (db.website_visits || []).filter(
+      (v) => v.user_agent && !BOT_UA_PATTERN.test(v.user_agent)
+    );
     const feeReceipts = db.fee_receipts || [];
     return res.json({
       admissions,
