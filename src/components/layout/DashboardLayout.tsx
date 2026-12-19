@@ -28,6 +28,7 @@ import {
   BookMarked,
   BookOpen,
   CalendarDays,
+  GraduationCap,
   PieChart,
   ChevronDown,
   ClipboardCheck,
@@ -67,6 +68,7 @@ interface NavItem {
 const navByRole: Record<UserRole, NavItem[]> = {
   admin: [
     { label: 'Principal Overview', to: '/admin/dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { label: 'Student Admission', to: '/admin/admissions-hub', icon: <GraduationCap className="h-4 w-4" /> },
     { label: 'Student Analytics', to: '/admin/student-analytics', icon: <PieChart className="h-4 w-4" /> },
     { label: 'Mark Attendance', to: '/admin/mark-attendance', icon: <ClipboardCheck className="h-4 w-4" /> },
     { label: 'Classes & Years', to: '/admin/classes', icon: <BookOpen className="h-4 w-4" /> },
@@ -100,6 +102,7 @@ function getPageTitle(pathname: string): string {
   if (pathname.includes('/admin/users')) return 'People Management';
   if (pathname.includes('/admin/class-periods')) return 'Class Periods & Time Fixing';
   if (pathname.includes('/admin/announcements')) return 'Circulars & Announcements';
+  if (pathname.includes('/admin/admissions-hub')) return 'Student Admission';
   if (pathname.includes('/admin/mark-attendance')) return 'Mark Daily Attendance';
   if (pathname.includes('/admin/reports')) return 'Attendance Reports';
   if (pathname.includes('/student-analytics')) return 'Student Attendance Analytics';
@@ -150,6 +153,7 @@ function ParentChildSwitcher() {
 }
 
 export function DashboardLayout() {
+  const [openingAdmission, setOpeningAdmission] = useState(false);
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -279,12 +283,23 @@ export function DashboardLayout() {
 
         <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto" aria-label="Primary navigation">
           {navItems.map((item) => {
-            const isActive = location.pathname.startsWith(item.to);
+            const isActive =
+              location.pathname.startsWith(item.to) ||
+              (openingAdmission && item.to === '/admin/admissions-hub');
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
-                onClick={() => setSidebarOpen(false)}
+                onClick={(e) => {
+                  setSidebarOpen(false);
+                  if (item.to === '/admin/admissions-hub') {
+                    e.preventDefault();
+                    setOpeningAdmission(true);
+                    setTimeout(() => {
+                      navigate('/admin/admissions-hub');
+                    }, 480);
+                  }
+                }}
                 className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors duration-150 ${
                   isActive
                     ? 'text-white'
@@ -738,6 +753,41 @@ export function DashboardLayout() {
 
       {/* Floating Appearance Settings Fab + Popover + User Menu Dialog */}
       <AppearanceSettings />
+
+      {/* Premium Student Admission Sun Transition Overlay */}
+      {openingAdmission && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-[#FFFDF9]/95 backdrop-blur-md"
+        >
+          <motion.div
+            initial={{ scale: 0.9, opacity: 0, y: 10 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="text-center space-y-3 px-6"
+          >
+            <img
+              src="/assets/loading-sun.png"
+              alt="VT Kindergarten Sun"
+              className="mx-auto h-24 w-24 object-contain animate-spin"
+              style={{ animationDuration: '6s' }}
+            />
+            <h3 className="font-display text-2xl font-extrabold text-[#FF6B35]">
+              VT Kindergarten
+            </h3>
+            <p className="text-sm font-semibold text-slate-600">
+              Student Admission
+            </p>
+            <div className="flex items-center justify-center gap-1.5 pt-1">
+              <span className="h-2 w-2 rounded-full bg-[#FF6B35] animate-bounce" style={{ animationDelay: '0ms' }} />
+              <span className="h-2 w-2 rounded-full bg-[#F59E0B] animate-bounce" style={{ animationDelay: '150ms' }} />
+              <span className="h-2 w-2 rounded-full bg-[#0D9488] animate-bounce" style={{ animationDelay: '300ms' }} />
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
     </div>
   );
 }

@@ -27,6 +27,8 @@ import { ParentAnnouncementsPage } from '../features/parent/ParentAnnouncementsP
 import { ParentLeaveRequestsPage } from '../features/parent/ParentLeaveRequestsPage';
 import { GoogleDrivePage } from '../features/shared/GoogleDrivePage';
 import { StudentAnalyticsPage } from '../features/shared/StudentAnalyticsPage';
+import { AdmissionDashboardPage } from '../features/admin/AdmissionDashboardPage';
+import PublicWebsite from '../website/PublicWebsite';
 
 function RootRedirect() {
   const { isAuthenticated, user } = useAuth();
@@ -53,7 +55,8 @@ function AttendancePortalRedirect() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<RootRedirect />} />
+      <Route path="/" element={<PublicWebsite />} />
+      <Route path="/admin" element={<RootRedirect />} />
       <Route path="/attendance" element={<AttendancePortalRedirect />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<Navigate to="/login" replace />} />
@@ -62,6 +65,7 @@ export function AppRoutes() {
 
       {/* Principal / Admin Portal */}
       <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+        <Route path="/admin/admissions-hub" element={<AdmissionDashboardPage />} />
         <Route element={<DashboardLayout />}>
           <Route path="/admin/dashboard" element={<PrincipalDashboardPage />} />
           <Route path="/admin/classes" element={<AcademicClassesPage />} />

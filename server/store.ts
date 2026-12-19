@@ -154,6 +154,46 @@ export interface ServerDeviceToken {
   updated_at: string;
 }
 
+export interface ServerAdmissionEnquiry {
+  id: number;
+  kind: 'admission' | 'enquiry';
+  child_name: string;
+  dob?: string;
+  program?: string;
+  parent_name: string;
+  relation?: string;
+  phone: string;
+  email?: string;
+  message?: string;
+  status: string;
+  source?: string;
+  created_at: string;
+}
+
+export interface ServerWebsiteVisit {
+  id: number;
+  user_agent: string;
+  referrer: string;
+  language: string;
+  screen_width: number;
+  created_at: string;
+}
+
+export interface ServerFeeReceipt {
+  id: number;
+  receipt_no: string;
+  student_name: string;
+  grade: string;
+  parent_name: string;
+  phone: string;
+  payment_mode: string;
+  items: { description: string; amount: number }[];
+  total_amount: number;
+  notes?: string;
+  receipt_date: string;
+  created_at: string;
+}
+
 export interface ServerDatabase {
   data_version?: string;
   seq: number;
@@ -180,6 +220,9 @@ export interface ServerDatabase {
   announcements: ServerAnnouncement[];
   class_periods: ServerClassPeriod[];
   period_attendance_records: ServerPeriodAttendanceRecord[];
+  admissions_enquiries?: ServerAdmissionEnquiry[];
+  website_visits?: ServerWebsiteVisit[];
+  fee_receipts?: ServerFeeReceipt[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -888,11 +931,17 @@ export async function initDb(): Promise<void> {
     console.log('[Store] Loaded VT Excel 2026 database from Supabase.');
     return;
   }
+  const local = getDb();
+  if (local && local.data_version === 'vt-excel-2026-v1') {
+    await saveDbToSupabase(local);
+    console.log('[Store] Synced local VT Excel 2026 database to Supabase.');
+    return;
+  }
   const fresh = buildRealExcelDatabase(hashPassword('rakesh123'));
   fresh.data_version = 'vt-excel-2026-v1';
   saveDb(fresh);
   await saveDbToSupabase(fresh);
-  console.log('[Store] Synced VT Excel 2026 database to Supabase.');
+  console.log('[Store] Initialized VT Excel 2026 database.');
 }
 
 export function saveDb(db: ServerDatabase): void {

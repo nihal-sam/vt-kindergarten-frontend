@@ -1,16 +1,16 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ServerDatabase } from './store.ts';
 
-const SUPABASE_URL = process.env.SUPABASE_URL?.trim() || '';
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
 export const SUPABASE_STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET?.trim() || 'circulars';
 
 let client: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return null;
+  const url = process.env.SUPABASE_URL?.trim() || '';
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
+  if (!url || !key) return null;
   if (!client) {
-    client = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    client = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }

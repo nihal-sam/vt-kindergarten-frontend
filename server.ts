@@ -700,10 +700,171 @@ async function startServer() {
   });
 
   // ========================
+  // PUBLIC WEBSITE ROUTES (/api/v1/public/*)
+  // ========================
+  api.post('/public/visits', (req, res) => {
+    const db = getDb();
+    if (!Array.isArray(db.website_visits)) db.website_visits = [];
+    const visit = {
+      id: nextId(db),
+      user_agent: String(req.body?.user_agent || req.headers['user-agent'] || '').slice(0, 250),
+      referrer: String(req.body?.referrer || 'Direct/Unknown').slice(0, 200),
+      language: String(req.body?.language || 'Unknown').slice(0, 40),
+      screen_width: Number(req.body?.screen_width || 0),
+      created_at: new Date().toISOString(),
+    };
+    db.website_visits.unshift(visit);
+    if (db.website_visits.length > 1000) db.website_visits.length = 1000;
+    saveDb(db);
+    return res.status(201).json({ ok: true });
+  });
+
+  api.post('/public/admissions', (req, res) => {
+    const db = getDb();
+    if (!Array.isArray(db.admissions_enquiries)) db.admissions_enquiries = [];
+    const kind = req.body?.kind === 'admission' ? 'admission' : 'enquiry';
+    const childName = String(req.body?.child_name || '').trim();
+    const parentName = String(req.body?.parent_name || '').trim();
+    const phone = String(req.body?.phone || '').trim();
+    if (!parentName && !childName) {
+      return validationError(res, { parent_name: ['Name is required.'] });
+    }
+    const item = {
+      id: nextId(db),
+      kind,
+      child_name: childName || 'Child',
+      dob: String(req.body?.dob || '').trim(),
+      program: String(req.body?.program || '').trim(),
+      parent_name: parentName || 'Parent',
+      relation: String(req.body?.relation || '').trim(),
+      phone,
+      email: String(req.body?.email || '').trim(),
+      message: String(req.body?.message || '').trim(),
+      status: kind === 'admission' ? 'Pending' : 'New',
+      source: String(req.body?.source || 'website').trim(),
+      created_at: new Date().toISOString(),
+    } as const;
+    db.admissions_enquiries.unshift(item);
+    saveDb(db);
+    return res.status(201).json(item);
+  });
+
+  // ========================
   // PRINCIPAL / ADMIN ROUTES (/api/v1/admin/*)
   // ========================
   const adminRouter = express.Router();
   adminRouter.use(requireAuth, requireRole(['admin']));
+
+  // Admission Dashboard Hub (Overview, Admissions, Enquiries, Live Visitors, Bill Generation)
+  adminRouter.get('/admissions-hub', (_req, res) => {
+    const db = getDb();
+    const list = db.admissions_enquiries || [];
+    const admissions = list.filter((x) => x.kind === 'admission');
+    const enquiries = list.filter((x) => x.kind === 'enquiry');
+    const visits = db.website_visits || [];
+    const feeReceipts = db.fee_receipts || [];
+    return res.json({
+      admissions,
+      enquiries,
+      visits: visits.slice(0, 200),
+      visitsCount: visits.length,
+      feeReceipts,
+    });
+  });
+
+  adminRouter.post('/admissions-hub/admissions', (req, res) => {
+    const db = getDb();
+    if (!Array.isArray(db.admissions_enquiries)) db.admissions_enquiries = [];
+    const kind = req.body?.kind === 'enquiry' ? 'enquiry' : 'admission';
+    const item = {
+      id: nextId(db),
+      kind,
+      child_name: String(req.body?.child_name || '').trim() || 'Student',
+      dob: String(req.body?.dob || '').trim(),
+      program: String(req.body?.program || '').trim(),
+      parent_name: String(req.body?.parent_name || '').trim() || 'Parent',
+      relation: String(req.body?.relation || '').trim(),
+      phone: String(req.body?.phone || '').trim(),
+      email: String(req.body?.email || '').trim(),
+      message: String(req.body?.message || '').trim(),
+      status: String(req.body?.status || (kind === 'admission' ? 'Enrolled' : 'New')),
+      source: String(req.body?.source || 'admin'),
+      created_at: new Date().toISOString(),
+    } as const;
+    db.admissions_enquiries.unshift(item);
+    saveDb(db);
+    return res.status(201).json(item);
+  });
+
+  adminRouter.patch('/admissions-hub/admissions/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const db = getDb();
+    const list = db.admissions_enquiries || [];
+    const item = list.find((x) => x.id === id);
+    if (!item) return res.status(404).json({ message: 'Record not found.' });
+    if (req.body?.status) item.status = String(req.body.status);
+    if (req.body?.kind === 'admission' || req.body?.kind === 'enquiry') item.kind = req.body.kind;
+    if (req.body?.program !== undefined) item.program = String(req.body.program);
+    if (req.body?.message !== undefined) item.message = String(req.body.message);
+    saveDb(db);
+    return res.json(item);
+  });
+
+  adminRouter.delete('/admissions-hub/admissions/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const db = getDb();
+    const list = db.admissions_enquiries || [];
+    const idx = list.findIndex((x) => x.id === id);
+    if (idx === -1) return res.status(404).json({ message: 'Record not found.' });
+    list.splice(idx, 1);
+    saveDb(db);
+    return res.json({ deleted: true });
+  });
+
+  adminRouter.post('/admissions-hub/visits/clear', (_req, res) => {
+    const db = getDb();
+    db.website_visits = [];
+    saveDb(db);
+    return res.json({ cleared: true });
+  });
+
+  adminRouter.get('/admissions-hub/fee-receipts', (_req, res) => {
+    const db = getDb();
+    return res.json(db.fee_receipts || []);
+  });
+
+  adminRouter.post('/admissions-hub/fee-receipts', (req, res) => {
+    const db = getDb();
+    if (!Array.isArray(db.fee_receipts)) db.fee_receipts = [];
+    const receipt = {
+      id: nextId(db),
+      receipt_no: String(req.body?.receipt_no || `VT-${Date.now().toString().slice(-5)}`),
+      student_name: String(req.body?.student_name || '').trim(),
+      grade: String(req.body?.grade || '').trim(),
+      parent_name: String(req.body?.parent_name || '').trim(),
+      phone: String(req.body?.phone || '').trim(),
+      payment_mode: String(req.body?.payment_mode || 'Cash'),
+      items: Array.isArray(req.body?.items) ? req.body.items : [],
+      total_amount: Number(req.body?.total_amount || 0),
+      notes: String(req.body?.notes || '').trim(),
+      receipt_date: String(req.body?.receipt_date || todayISO()),
+      created_at: new Date().toISOString(),
+    };
+    db.fee_receipts.unshift(receipt);
+    saveDb(db);
+    return res.status(201).json(receipt);
+  });
+
+  adminRouter.delete('/admissions-hub/fee-receipts/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const db = getDb();
+    const list = db.fee_receipts || [];
+    const idx = list.findIndex((x) => x.id === id);
+    if (idx === -1) return res.status(404).json({ message: 'Receipt not found.' });
+    list.splice(idx, 1);
+    saveDb(db);
+    return res.json({ deleted: true });
+  });
 
   // Owner / Admin Direct Daily Attendance (Students by Class + Teachers)
   adminRouter.get('/daily-attendance', (req, res) => {
