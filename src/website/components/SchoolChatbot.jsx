@@ -377,15 +377,25 @@ export default function SchoolChatbot({ onNavigateToEnquiry }) {
                 {msg.sender === "bot" && <div className="vt-chat-msg-avatar">🧸</div>}
 
                 <div className="vt-chat-bubble">
-                  {/* Formatted Markdown-like Text */}
-                  <div
-                    dangerouslySetInnerHTML={{
-                      __html: msg.text
-                        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-                        .replace(/\*(.*?)\*/g, "<em>$1</em>")
-                        .replace(/\n/g, "<br />"),
-                    }}
-                  />
+                  {/* Safe Formatted Text (no dangerouslySetInnerHTML) */}
+                  <div>
+                    {String(msg.text || '')
+                      .split('\n')
+                      .map((line, lineIdx) => (
+                        <React.Fragment key={lineIdx}>
+                          {lineIdx > 0 && <br />}
+                          {line.split(/(\*\*.*?\*\*|\*.*?\*)/g).map((part, partIdx) => {
+                            if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+                              return <strong key={partIdx}>{part.slice(2, -2)}</strong>;
+                            }
+                            if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+                              return <em key={partIdx}>{part.slice(1, -1)}</em>;
+                            }
+                            return <React.Fragment key={partIdx}>{part}</React.Fragment>;
+                          })}
+                        </React.Fragment>
+                      ))}
+                  </div>
 
                   {/* Optional Rich Card */}
                   {msg.card && (

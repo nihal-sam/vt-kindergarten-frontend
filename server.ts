@@ -102,6 +102,18 @@ function isDateInRange(dateStr: string, startStr: string, endStr: string): boole
   return dateStr >= startStr && dateStr <= endStr;
 }
 
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_LOGIN_FAILURES = 8;
+const loginFailures = new Map<string, { count: number; resetAt: number }>();
+
+function isTokenExpired(tokenRow: { created_at: string; expires_at?: string }): boolean {
+  if (tokenRow.expires_at) {
+    return Date.now() > new Date(tokenRow.expires_at).getTime();
+  }
+  return Date.now() - new Date(tokenRow.created_at).getTime() > TOKEN_TTL_MS;
+}
+
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
@@ -109,9 +121,15 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
     return res.status(401).json({ message: 'Unauthenticated.' });
   }
   const db = getDb();
-  const tokenRow = db.tokens.find((t) => t.token === token);
-  if (!tokenRow) {
+  const tokenIdx = db.tokens.findIndex((t) => t.token === token);
+  if (tokenIdx === -1) {
     return res.status(401).json({ message: 'Session expired or invalid token.' });
+  }
+  const tokenRow = db.tokens[tokenIdx];
+  if (isTokenExpired(tokenRow)) {
+    db.tokens.splice(tokenIdx, 1);
+    saveDb(db);
+    return res.status(401).json({ message: 'Session expired. Please sign in again.' });
   }
   const user = db.users.find((u) => u.id === tokenRow.user_id);
   if (!user || !user.is_active) {
@@ -259,16 +277,45 @@ async function startServer() {
   app.use(express.json({ limit: '4mb' }));
   app.use(express.urlencoded({ extended: true }));
 
-  // Allow mobile apps (Flutter Android/iOS) and cross-origin previews to call /api/v1 and load /uploads
-  const applyCorsHeaders = (_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+  // Security headers on all responses
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  // Restrict CORS to known production & local origins
+  const allowedOrigins = new Set(
+    [
+      'https://www.vtkindergarten.in',
+      'https://vtkindergarten.in',
+      'https://vtkindergarden.netlify.app',
+      'https://vtkindergarten-admin.netlify.app',
+      'http://localhost:3000',
+      'http://localhost:5173',
+      ...(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()),
+    ].filter(Boolean)
+  );
+
+  const applyCorsHeaders = (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      if (allowedOrigins.has(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      } else if (req.method === 'OPTIONS') {
+        return res.sendStatus(403);
+      }
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
       'Authorization, Content-Type, Accept, X-Requested-With'
     );
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    if (_req.method === 'OPTIONS') {
+    if (req.method === 'OPTIONS') {
       return res.sendStatus(204);
     }
     next();
@@ -288,6 +335,10 @@ async function startServer() {
 
   const api = express.Router();
   api.use(applyCorsHeaders);
+  api.use((_req, res, next) => {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    next();
+  });
 
   // ========================
   // AUTH ROUTES (/api/v1/auth/*)
@@ -300,6 +351,17 @@ async function startServer() {
       .toLowerCase();
     const password = String(req.body?.password || '');
     const deviceName = String(req.body?.device_name || 'vt-kindergarten-web');
+    const rateKey = `${req.ip || 'unknown'}|${loginIdentifier || 'anon'}`;
+
+    const now = Date.now();
+    const attempt = loginFailures.get(rateKey);
+    if (attempt && attempt.resetAt > now && attempt.count >= MAX_LOGIN_FAILURES) {
+      const retrySec = Math.ceil((attempt.resetAt - now) / 1000);
+      res.setHeader('Retry-After', String(retrySec));
+      return res.status(429).json({
+        message: `Too many failed login attempts. Please wait ${Math.ceil(retrySec / 60)} minute(s) and try again.`,
+      });
+    }
 
     if (!loginIdentifier) {
       return validationError(res, { email: ['School email or username is required.'] });
@@ -315,6 +377,11 @@ async function startServer() {
         u.username.toLowerCase() === loginIdentifier
     );
     if (!user || !verifyPassword(password, user.password_hash)) {
+      const nextCount = attempt && attempt.resetAt > now ? attempt.count + 1 : 1;
+      loginFailures.set(rateKey, {
+        count: nextCount,
+        resetAt: attempt && attempt.resetAt > now ? attempt.resetAt : now + LOGIN_WINDOW_MS,
+      });
       return validationError(res, {
         email: ['These credentials do not match our records.'],
       });
@@ -325,12 +392,17 @@ async function startServer() {
       });
     }
 
+    loginFailures.delete(rateKey);
+    db.tokens = db.tokens.filter((t) => !isTokenExpired(t));
+
     const token = crypto.randomBytes(32).toString('hex');
+    const issuedAt = new Date();
     db.tokens.push({
       token,
       user_id: user.id,
       device_name: deviceName,
-      created_at: new Date().toISOString(),
+      created_at: issuedAt.toISOString(),
+      expires_at: new Date(issuedAt.getTime() + TOKEN_TTL_MS).toISOString(),
     });
 
     const loginFcmToken = String(

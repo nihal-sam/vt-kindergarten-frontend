@@ -99,12 +99,6 @@ let inMemoryUserJson: string | null = null;
 
 function readStorage(key: string): string | null {
   try {
-    const fromLocal = window.localStorage.getItem(key);
-    if (fromLocal) return fromLocal;
-  } catch {
-    // ignore storage access errors in restricted frames
-  }
-  try {
     const fromSession = window.sessionStorage.getItem(key);
     if (fromSession) return fromSession;
   } catch {
@@ -115,14 +109,14 @@ function readStorage(key: string): string | null {
 
 function writeStorage(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
+    window.sessionStorage.setItem(key, value);
   } catch {
     // ignore storage access errors in restricted frames
   }
   try {
-    window.sessionStorage.setItem(key, value);
+    window.localStorage.removeItem(key);
   } catch {
-    // ignore storage access errors in restricted frames
+    // clean up any legacy persistent token
   }
 }
 

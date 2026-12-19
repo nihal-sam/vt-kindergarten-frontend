@@ -145,6 +145,7 @@ export interface ServerToken {
   user_id: number;
   device_name: string;
   created_at: string;
+  expires_at?: string;
 }
 
 export interface ServerDeviceToken {
