@@ -56,7 +56,8 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<PublicWebsite />} />
-      <Route path="/admin" element={<RootRedirect />} />
+      <Route path="/user" element={<RootRedirect />} />
+      <Route path="/admin" element={<Navigate to="/user" replace />} />
       <Route path="/attendance" element={<AttendancePortalRedirect />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<Navigate to="/login" replace />} />
