@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { apiClient } from "../../api/axios";
 import { IS_ENQUIRY_BLOCKED, ENQUIRY_BLOCKED_NOTICE } from "../utils/enquiryConfig";
 import { processLocalAiQuery, navigateToSection, PAGE_SECTIONS } from "../utils/schoolLocalAi";
